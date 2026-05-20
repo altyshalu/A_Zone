@@ -7,8 +7,20 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib import error, request
 
+from .integrations import StartupWebResearchService
 from .models import SourceDocument, StartupCandidate, StartupRecord
-from .settings import HERMES_API_BASE, HERMES_API_KEY, HERMES_MODEL, HERMES_TIMEOUT_SECONDS, hermes_is_configured
+from .settings import (
+    ENABLE_WEB_RESEARCH,
+    EXA_API_KEY,
+    FIRECRAWL_API_KEY,
+    GITHUB_PERSONAL_ACCESS_TOKEN,
+    HERMES_API_BASE,
+    HERMES_API_KEY,
+    HERMES_MODEL,
+    HERMES_TIMEOUT_SECONDS,
+    PARALLEL_API_KEY,
+    hermes_is_configured,
+)
 
 
 class SourcingAgent(Protocol):
@@ -142,6 +154,9 @@ class HeuristicIntakeAgent:
 
 
 class HeuristicPublicEnrichmentAgent:
+    def __init__(self, web_research: StartupWebResearchService | None = None) -> None:
+        self.web_research = web_research
+
     def enrich(self, record: StartupRecord) -> StartupRecord:
         text = f"{record.deck_text or ''} {record.website} {record.name}".lower()
         if record.sector is None:
@@ -150,6 +165,8 @@ class HeuristicPublicEnrichmentAgent:
             record.geography = _extract_keyword(text, ["us", "uk", "europe", "mena", "central asia"]) or "unknown"
         if record.team_size is None and "team of" in text:
             record.team_size = _extract_first_int_after_phrase(text, "team of")
+        if self.web_research is not None:
+            record = self.web_research.enrich_record(record)
         return record
 
 
@@ -337,7 +354,11 @@ class HermesIntakeAgent:
 
 
 class HermesPublicEnrichmentAgent:
-    def __init__(self, client: HermesChatClient, fallback: PublicEnrichmentAgent) -> None:
+    def __init__(
+        self,
+        client: HermesChatClient,
+        fallback: PublicEnrichmentAgent,
+    ) -> None:
         self.client = client
         self.fallback = fallback
 
@@ -448,10 +469,11 @@ class HermesFounderFeedbackAgent:
 
 
 def default_agent_suite() -> ZoneAAgentSuite:
+    web_research = _make_web_research_service() if ENABLE_WEB_RESEARCH else None
     return ZoneAAgentSuite(
         sourcing=HeuristicSourcingAgent(),
         intake=HeuristicIntakeAgent(),
-        enrichment=HeuristicPublicEnrichmentAgent(),
+        enrichment=HeuristicPublicEnrichmentAgent(web_research=web_research),
         validation=HeuristicValidationAgent(),
         qa=HeuristicQAAgent(),
         founder_feedback=HeuristicFounderFeedbackAgent(),
@@ -482,6 +504,16 @@ def resolve_agent_suite(mode: str | None) -> ZoneAAgentSuite:
     if (mode or "").strip().lower() == "hermes":
         return hermes_agent_suite()
     return default_agent_suite()
+
+
+def _make_web_research_service() -> StartupWebResearchService | None:
+    service = StartupWebResearchService(
+        exa_api_key=EXA_API_KEY,
+        firecrawl_api_key=FIRECRAWL_API_KEY,
+        parallel_api_key=PARALLEL_API_KEY,
+        github_token=GITHUB_PERSONAL_ACCESS_TOKEN,
+    )
+    return service if service.is_configured() else None
 
 
 def _extract_keyword(text: str, options: list[str]) -> str | None:

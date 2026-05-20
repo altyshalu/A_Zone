@@ -1,10 +1,18 @@
 import unittest
 from pathlib import Path
 
+import zone_a.agents as zone_a_agents
 from zone_a import OutputStatus, ReviewLevel, SQLiteZoneAStore, StartupCandidate, ZoneAWorkflowEngine
 
 
 class ZoneAWorkflowTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._old_enable_web_research = zone_a_agents.ENABLE_WEB_RESEARCH
+        zone_a_agents.ENABLE_WEB_RESEARCH = False
+
+    def tearDown(self) -> None:
+        zone_a_agents.ENABLE_WEB_RESEARCH = self._old_enable_web_research
+
     def test_happy_path_reaches_external_scoring_handoff(self):
         engine = ZoneAWorkflowEngine()
         record = engine.ingest(
