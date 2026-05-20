@@ -1,0 +1,18 @@
+[project]
+name = "zone-a-automation"
+version = "0.1.0"
+description = "ABRT Zone A automation workflow with SQLite persistence and local dashboard."
+readme = "ZONE_A.md"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.114.0",
+  "rich>=13.7.0",
+  "uvicorn>=0.30.0",
+]
+
+[project.scripts]
+zone-a-dashboard = "zone_a_dashboard:main"
+zone-a-cli = "zone_a_cli:main"
+
+[tool.uv]
+package = false
